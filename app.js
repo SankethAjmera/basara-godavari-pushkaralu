@@ -279,7 +279,7 @@ const zone = z => { const b = L.latLngBounds([]); (sectors?.features || []).filt
 $('vvillage').onclick = () => { ['oldedge', 'net', 'nh'].forEach(k => LEAF[k].on || LEAF[k].turn(true)); const b = everything(); if (survey) b.extend(L.latLngBounds(ll(survey.edge[0][0]))); go(b); };
 // Temple view: centred on the main temple, halfway between a tight fit of sector 1 and the wide fit that Ghat view uses.
 $('vtemple').onclick = () => { const b = zone('1'), pad = L.point(48, 80); if (!b.isValid()) return go(b); $('card').hidden = true;
-  const tight = map.getBoundsZoom(b, false, pad), wide = Math.min(16, map.getBoundsZoom(b.pad(.45), false, pad)); map.setView([MARKS[0][1], MARKS[0][2]], (tight + wide) / 2); };
+  const tight = map.getBoundsZoom(b, false, pad), wide = Math.min(16, map.getBoundsZoom(b.pad(.45), false, pad)); map.setView([MARKS[0][1], MARKS[0][2]], g.state === 'on' ? (tight * 3 + wide) / 4 : (tight + wide) / 2); };
 // a little wider than sector 2 itself, so the satellite image does not break up
 $('vghat').onclick = () => go(zone('2').pad(.45), 24, 16);
 // Folding the panel away only gives the map more room; every layer stays as it was.
@@ -321,9 +321,9 @@ const OWN = [...document.querySelector('.src').childNodes].map(n => n.cloneNode(
 function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on;
   if (on) { map.removeLayer(ownImage); map.getPane('base').style.display = 'none'; } else { if (g.layer) { map.removeLayer(g.layer); g.layer = null; } clearTimeout(g.renew); g.session = ''; ownImage.addTo(map); map.getPane('base').style.display = ''; }
   document.querySelector('.src').replaceChildren(...(on ? ['Satellite: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map.'] : OWN)); box(); }
-function giveUp(w) { g.state = 'refused'; present(false); note(w, true); panelOpen(true); }
-// The button on the map: opens the key box first, and is an on and off switch once Google has accepted a key.
-const NAMES = { none: 'Use Google satellite', wait: 'Connecting to Google…', on: 'Google satellite is on', off: 'Google satellite is off', refused: 'Google satellite: not working' };
+function giveUp(w) { g.state = 'refused'; present(false); note(w, true); panelOpen(true); $('gpanel').scrollIntoView({ block: 'nearest' }); say('Google satellite is not working. ' + w.text); }
+// The button in the panel, under the satellite slider: opens the key box first, and is an on and off switch once Google has accepted a key.
+const NAMES = { none: 'Use Google satellite', wait: 'Connecting to Google…', on: 'Google satellite: on', off: 'Google satellite: off', refused: 'Google satellite: not working' };
 const panelOpen = open => { $('gpanel').hidden = !open; $('gkeybtn').setAttribute('aria-expanded', open); $('gbtn').setAttribute('aria-expanded', open); };
 function box() { const has = !!g.key; $('gtext').textContent = NAMES[g.state]; $('gbar').dataset.state = g.state; $('gbtn').setAttribute('aria-pressed', g.state === 'on'); $('gkeybtn').hidden = !has; $('gform').hidden = has; $('gsaved').hidden = !has; $('gretry').hidden = g.state !== 'refused'; }
 
