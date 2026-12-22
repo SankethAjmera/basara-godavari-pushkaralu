@@ -8,6 +8,9 @@ const num = n => n.toLocaleString('en-IN');
 // ---------- map ----------
 const map = L.map('map', { zoomControl: false, zoomSnap: .25, maxZoom: 20, minZoom: 12, attributionControl: false });
 L.control.zoom({ position: 'topright' }).addTo(map); L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+// North sign, under the zoom buttons. The map never turns, so north is always straight up.
+const north = L.control({ position: 'topright' }); north.onAdd = () => { const d = L.DomUtil.create('div', 'north'); d.setAttribute('role', 'img'); d.setAttribute('aria-label', 'North is up'); d.title = 'North is up';
+  d.innerHTML = '<svg viewBox="0 0 24 40" width="24" height="40" aria-hidden="true"><text x="12" y="11" text-anchor="middle">N</text><path d="M12 14 4 38l8-5z" fill="#23303a"/><path d="M12 14l8 24-8-5z" fill="#fff" stroke="#23303a" stroke-width="1.2" stroke-linejoin="round"/></svg>'; return d; }; north.addTo(map);
 const AREA = [[18.8605, 77.9335], [18.8855, 77.9655]];
 map.fitBounds(AREA); map.setMaxBounds([[18.80, 77.86], [18.95, 78.03]]);
 [['base', 300], ['sat', 320], ['survey', 340], ['sec', 400], ['net', 405], ['rail', 410], ['nh', 415], ['secroad', 417], ['marks', 610], ['sketch', 640]].forEach(([n, z]) => { map.createPane(n).style.zIndex = z; });
