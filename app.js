@@ -294,48 +294,55 @@ minePanel(); connect();
 // ---------- Google satellite: Map Tiles API, 2D satellite tiles ----------
 // The key is typed in by the person, kept in this browser's storage only, and sent to nobody but Google.
 const GKEY = 'basara-google-key', HOST = 'https://tile.googleapis.com';
-const g = { key: '', session: '', layer: null, bad: 0, good: 0, renew: 0, ask: 0 };
+const g = { key: '', session: '', layer: null, bad: 0, good: 0, renew: 0, ask: 0, state: 'none' };
 try { g.key = localStorage.getItem(GKEY) || ''; } catch {}
-const WHY = { API_KEY_INVALID: 'Google did not accept this key. Check that all of it was copied.',
-  SERVICE_DISABLED: 'The Map Tiles API is not enabled in the Google project of this key. Enable it, wait a few minutes, then try again.',
-  API_KEY_SERVICE_BLOCKED: 'This key is not allowed to use the Map Tiles API. Add it to the key’s API restrictions.',
-  API_KEY_HTTP_REFERRER_BLOCKED: location.protocol === 'file:' ? 'This key only works on certain websites, not on a page opened as a file.' : 'This key is limited to other websites. Add ' + location.origin + '/* to the websites it allows.',
-  API_KEY_IP_ADDRESS_BLOCKED: 'This key is limited to other internet addresses than the one you are on.',
-  BILLING_DISABLED: 'Billing is not set up in the Google project of this key.' };
-const reason = async r => { let e = {}; try { e = (await r.json()).error || {}; } catch {} const code = (e.details || []).map(d => d.reason).find(Boolean);
-  if (WHY[code]) return WHY[code]; if (r.status === 429) return 'The daily limit for Google imagery has been reached. It starts again the next day.';
-  if (/billing/i.test(e.message || '')) return WHY.BILLING_DISABLED; return 'Google refused the request' + (e.message ? ': ' + String(e.message).slice(0, 200) : ' (error ' + r.status + ').'); };
-const OFFLINE = 'Google could not be reached. Check the internet connection.';
+// Each refusal: what to change, and where in Google Cloud.
+const CLOUD = 'https://console.cloud.google.com/', AT = { api: CLOUD + 'apis/library/tile.googleapis.com', keys: CLOUD + 'apis/credentials', bill: CLOUD + 'billing', quota: CLOUD + 'google/maps-apis/quotas' };
+const WHY = { API_KEY_INVALID: ['Google does not recognise this key. Copy the whole key again and paste it.', AT.keys],
+  SERVICE_DISABLED: ['The Map Tiles API is not switched on for this key’s Google project. Enable it, wait about five minutes, then try again.', AT.api],
+  API_KEY_SERVICE_BLOCKED: ['This key is not allowed to use the Map Tiles API. Open the key, and under API restrictions add Map Tiles API.', AT.keys],
+  API_KEY_HTTP_REFERRER_BLOCKED: [location.protocol === 'file:' ? 'This key only works on certain websites, not on a page opened as a file. Use the website instead.' : 'This key does not allow this website. Open the key, and under website restrictions add ' + location.origin + '/*', AT.keys],
+  API_KEY_IP_ADDRESS_BLOCKED: ['This key only allows certain internet addresses. Open the key and change its restriction to websites.', AT.keys],
+  API_KEY_ANDROID_APP_BLOCKED: ['This key is limited to an Android app. Make a key for websites.', AT.keys], API_KEY_IOS_APP_BLOCKED: ['This key is limited to an iPhone app. Make a key for websites.', AT.keys],
+  BILLING_DISABLED: ['Billing is not switched on for this key’s Google project. Google needs it even for free use.', AT.bill],
+  QUOTA: ['The daily limit for Google pictures has been reached. It starts again the next day, or you can raise it.', AT.quota] };
+const reason = async r => { let e = {}; try { e = (await r.json()).error || {}; } catch {} const said = String(e.message || '').split(g.key || '\0').join('(key)').slice(0, 260), code = (e.details || []).map(d => d.reason).find(x => WHY[x]);
+  const w = WHY[code] || (r.status === 429 ? WHY.QUOTA : /billing/i.test(said) ? WHY.BILLING_DISABLED : /has not been used|is disabled/i.test(said) ? WHY.SERVICE_DISABLED : /referer/i.test(said) ? WHY.API_KEY_HTTP_REFERRER_BLOCKED : ['Google refused the request.', AT.keys]);
+  return { text: w[0], href: w[1], said: said || 'error ' + r.status }; };
+const OFFLINE = { text: 'Google could not be reached. Check the internet connection, or whether an ad blocker or office network is stopping it.' };
 
 const credit = el('div', { id: 'gcredit', hidden: true }), brand = el('span', { className: 'gm', translate: false, role: 'img', ariaLabel: 'Google Maps' }, 'Google Maps'), rights = el('span', { className: 'gc' });
 credit.append(brand, rights); $('map').parentNode.append(credit);
-const note = (text, bad = false) => { $('gmsg').textContent = text; $('gmsg').classList.toggle('warn', bad); };
 const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener' }, text);
+const note = (w, bad = false) => { const n = $('gmsg'); w = typeof w === 'string' ? { text: w } : w; n.classList.toggle('warn', bad); n.replaceChildren(...[w.text, w.href ? link(w.href, 'Open this in Google Cloud') : null, w.said ? el('small', {}, 'Google says: ' + w.said) : null].filter(Boolean)); };
 const OWN = [...document.querySelector('.src').childNodes].map(n => n.cloneNode(true));
 
 // Google's terms do not allow its imagery with or near another base map, so the two are never shown together.
 function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on;
   if (on) { map.removeLayer(ownImage); map.getPane('base').style.display = 'none'; } else { if (g.layer) { map.removeLayer(g.layer); g.layer = null; } clearTimeout(g.renew); g.session = ''; ownImage.addTo(map); map.getPane('base').style.display = ''; }
   document.querySelector('.src').replaceChildren(...(on ? ['Satellite: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map.'] : OWN)); box(); }
-function giveUp(text) { present(false); $('gbox').open = true; note(text + ' Showing the present satellite image instead.', true); }
-function box() { const saved = !!g.key; $('gform').hidden = saved; $('gsaved').hidden = !saved; $('gretry').hidden = !!g.layer; }
+function giveUp(w) { g.state = 'refused'; present(false); note(w, true); panelOpen(true); }
+// The button on the map: opens the key box first, and is an on and off switch once Google has accepted a key.
+const NAMES = { none: 'Use Google satellite', wait: 'Connecting to Google…', on: 'Google satellite is on', off: 'Google satellite is off', refused: 'Google satellite: not working' };
+const panelOpen = open => { $('gpanel').hidden = !open; $('gkeybtn').setAttribute('aria-expanded', open); $('gbtn').setAttribute('aria-expanded', open); };
+function box() { const has = !!g.key; $('gtext').textContent = NAMES[g.state]; $('gbar').dataset.state = g.state; $('gbtn').setAttribute('aria-pressed', g.state === 'on'); $('gkeybtn').hidden = !has; $('gform').hidden = has; $('gsaved').hidden = !has; $('gretry').hidden = g.state !== 'refused'; }
 
 async function session() { const two = devicePixelRatio > 1; let r;
-  try { r = await fetch(HOST + '/v1/createSession?key=' + encodeURIComponent(g.key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapType: 'satellite', language: 'en-IN', region: 'IN', ...(two ? { scale: 'scaleFactor2x', highDpi: true } : {}) }) }); } catch { throw OFFLINE; }
-  if (!r.ok) throw await reason(r); const s = await r.json(); if (!s.session) throw 'Google sent no session.'; return s; }
+  try { r = await fetch(HOST + '/v1/createSession?key=' + encodeURIComponent(g.key), { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapType: 'satellite', language: 'en-IN', region: 'IN', ...(two ? { scale: 'scaleFactor2x', highDpi: true } : {}) }) }); } catch { throw OFFLINE; }
+  if (!r.ok) throw await reason(r); const s = await r.json(); if (!s.session) throw { text: 'Google answered, but did not start. Try again in a minute.' }; return s; }
 
-async function startGoogle() { const turn = ++g.ask; if (!g.key) { present(false); note(''); return; }
-  note('Connecting to Google…'); box(); let s; try { s = await session(); } catch (e) { if (turn === g.ask) giveUp(typeof e === 'string' ? e : OFFLINE); return; }
+async function startGoogle() { const turn = ++g.ask; if (!g.key) { g.state = 'none'; present(false); note(''); return; }
+  g.state = 'wait'; note('Connecting to Google…'); box(); let s; try { s = await session(); } catch (e) { if (turn === g.ask) giveUp(e?.text ? e : OFFLINE); return; }
   if (turn !== g.ask) return; if (g.layer) map.removeLayer(g.layer); Object.assign(g, { session: s.session, bad: 0, good: 0 });
   g.layer = L.tileLayer(HOST + '/v1/2dtiles/{z}/{x}/{y}?session={session}&key={key}', { session: encodeURIComponent(s.session), key: encodeURIComponent(g.key), pane: 'sat', maxZoom: 20, maxNativeZoom: 20, keepBuffer: 1, updateWhenZooming: false });
-  g.layer.on('tileload', () => { if (turn === g.ask && !g.good++) note('Google satellite is on.'); });
+  g.layer.on('tileload', () => { if (turn === g.ask && !g.good++) { g.state = 'on'; box(); note('Google accepted the key. Its picture is now behind the map.'); panelOpen(false); say('Google satellite is on.'); } });
   g.layer.on('tileerror', () => { g.bad++; if (turn === g.ask && !g.checking && g.bad >= 3) check(turn); });
   present(true); g.layer.addTo(map); rightsNow();
   const left = +s.expiry * 1000 - Date.now(); if (left > 0) g.renew = setTimeout(startGoogle, Math.min(left - 6e4, 2e9)); }
 // Several tiles failed: ask Google why, and only fall back if the service itself is refusing us.
 async function check(turn) { g.checking = true; const at = map.getCenter(), z = 15, n = 2 ** z, x = Math.floor((at.lng + 180) / 360 * n), y = Math.floor((1 - Math.asinh(Math.tan(at.lat * Math.PI / 180)) / Math.PI) / 2 * n); let why = '';
   try { const r = await fetch(`${HOST}/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(g.session)}&key=${encodeURIComponent(g.key)}`, { cache: 'no-store' }); if (!r.ok) why = await reason(r); } catch { why = OFFLINE; }
-  g.checking = false; g.bad = 0; if (why && turn === g.ask && g.layer) giveUp(why); }
+  g.checking = false; g.bad = 0; if (turn !== g.ask || !g.layer) return; if (why) giveUp(why); else if (!g.good) giveUp({ text: 'Google accepted the key, but its pictures did not load. An ad blocker or office network may be stopping them.' }); }
 // The copyright line must match what is on screen. The same answer says how far in the picture is sharp here.
 let asked = 0;
 async function rightsNow() { if (!g.layer) return; const turn = ++asked, b = map.getBounds(), q = new URLSearchParams({ session: g.session, key: g.key, zoom: Math.round(map.getZoom()), north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
@@ -344,9 +351,20 @@ async function rightsNow() { if (!g.layer) return; const turn = ++asked, b = map
     if (top && nz !== g.layer.options.maxNativeZoom) { const deep = Math.round(map.getZoom()) > Math.min(nz, g.layer.options.maxNativeZoom); g.layer.options.maxNativeZoom = nz; if (deep) g.layer.remove().addTo(map); /* not redraw(): Leaflet then asks for tiles at quarter zooms */ } } catch {} }
 map.on('moveend', () => { clearTimeout(rightsNow.t); rightsNow.t = setTimeout(rightsNow, 300); });
 
-$('gform').onsubmit = e => { e.preventDefault(); const k = $('gkey').value.trim(); if (!k) return $('gkey').focus(); if (!/^[\w-]{20,}$/.test(k)) { note('That does not look like a whole key. It is one long run of letters and numbers.', true); return; }
-  g.key = k; $('gkey').value = ''; try { localStorage.setItem(GKEY, k); } catch { say('This browser does not keep data for files. You will need to paste the key each time.'); } startGoogle(); };
-$('gclear').onclick = () => { try { localStorage.removeItem(GKEY); } catch {} g.key = ''; g.ask++; present(false); note('The key has been removed from this browser.'); };
-$('gretry').onclick = startGoogle; addEventListener('online', () => { if (g.key && !g.layer) startGoogle(); });
-startGoogle();
+const remember = on => { try { localStorage.setItem('basara-google-off', on ? '' : '1'); } catch {} };
+const useKey = () => { const k = $('gkey').value.replace(/\s+/g, ''); if (!k) return $('gkey').focus(); if (!/^[\w-]{20,}$/.test(k)) { note('That does not look like a whole key. It is one long run of letters and numbers, usually starting with AIza.', true); return; }
+  g.key = k; $('gkey').value = ''; remember(true); try { localStorage.setItem(GKEY, k); } catch { say('This browser does not keep data for this page. You will need to paste the key each time.'); } startGoogle(); };
+$('gform').onsubmit = e => { e.preventDefault(); useKey(); };
+$('gkey').addEventListener('paste', () => setTimeout(useKey)); // pasting is enough
+$('gbtn').onclick = () => { if (g.state === 'on' || g.state === 'wait') { g.ask++; g.state = 'off'; remember(false); present(false); note(''); panelOpen(false); } else if (g.state === 'off') { remember(true); startGoogle(); } else { panelOpen($('gpanel').hidden); if (!$('gpanel').hidden && !g.key) $('gkey').focus(); } };
+$('gkeybtn').onclick = () => panelOpen($('gpanel').hidden); $('gclose').onclick = () => { panelOpen(false); $('gbtn').focus(); };
+$('gpanel').addEventListener('keydown', e => { if (e.key === 'Escape') $('gclose').click(); });
+$('gclear').onclick = () => { try { localStorage.removeItem(GKEY); } catch {} g.key = ''; g.ask++; g.state = 'none'; present(false); note('The key has been removed from this browser.'); };
+$('gretry').onclick = startGoogle; addEventListener('online', () => { if (g.state === 'refused') startGoogle(); });
+let off = false; try { off = !!localStorage.getItem('basara-google-off'); } catch {}
+if (g.key && off) { g.state = 'off'; box(); } else startGoogle();
+
+// GitHub lets browsers keep an old copy of the page for ten minutes. If a newer one is up, load it.
+if (location.protocol.startsWith('http')) window.fetch(location.pathname, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { const mine = [...document.scripts].map(x => x.src).find(x => /app\.js\?v=/.test(x))?.split('v=')[1], now = t.match(/app\.js\?v=(\w+)/)?.[1];
+  if (mine && now && mine !== now && sessionStorage.getItem('basara-new') !== now) { sessionStorage.setItem('basara-new', now); location.reload(); } }).catch(() => {});
 }
