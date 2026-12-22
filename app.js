@@ -128,17 +128,17 @@ const plotNums = () => { sv.nums.clearLayers(); if (!survey || !live2.oldplots |
 map.on('zoomend moveend', plotNums);
 // Main layers. Add another { id, name, layers: [...] } here for the next one; layers people add join one by its name.
 // A sub-layer is [key, name, colour, on at start, show, hide]. A branch is { name, colour, layers: [...] }, folded at start.
-const SECTORS = [['Basara Temple', [['1A', 'Main Temple'], ['1B', 'Temple outside premises']]],
-  ['Godavari Ghat', [['2A', 'Main Ghat'], ['2B', 'Public Ghats']]],
-  ['Road Network', [['3A', 'Ghat to Temple Road'], ['3B', 'Other connecting roads'], ['3C', 'National Highway 161BB']]],
-  ['Parking Areas', [['4B', 'Temple side parking'], ['4C', 'Railway station side parking'], ['4D', 'Buffer parking area']]]];
+const SECTORS = [['Basara Temple', [['1A', 'Main Temple'], ['1B', 'Temple outside premises'], ['1C', 'Guest Houses']]],
+  ['Godavari Ghat', [['2A', 'Main Ghat'], ['2B', 'Public Ghats'], ['2C', 'VIP Ghat (new)']]],
+  ['Road Network', [['3A', 'Ghat to Temple Road, with helipad'], ['3B', 'Other connecting roads'], ['3C', 'National Highway 161BB']]],
+  ['Parking Areas', [['4A', 'VIP parking'], ['4B', 'Temple side parking'], ['4C', 'Railway station side parking'], ['4D', 'Buffer parking area']]]];
 let sectors = null; const secG = {};
 const drawSector = (z, code, title) => { const g = secG[code] ||= L.layerGroup().addTo(map), color = C.sectors[z]; g.clearLayers(); if (!sectors) return;
   sectors.features.filter(f => f.properties.code === code).forEach(f => { const p = f.properties, road = f.geometry.type.includes('Line'), slim = code === '3C'; // 3C lies under the highway line, so it stays a thin edge
     L.geoJSON(f, { pane: 'sec', interactive: false, style: { color: STYLE === 'vivid' ? '#ffffff' : C.casing, weight: road ? (slim ? 7.5 : 13) : 4.5, opacity: road ? .55 : .9, fill: false } }).addTo(g);
     L.geoJSON(f, { pane: 'sec', style: road ? { color, weight: slim ? 7 : 10, opacity: .85 } : { color, weight: 2.5, fillColor: color, fillOpacity: .3 } }).addTo(g)
       .on('click', e => { if (tool) return; L.DomEvent.stop(e); card(el('h3', {}, code + ' ' + title), el('p', { className: 'hint' }, [p.name !== title && p.name + '.', p.stated ? `${p.stated} in the zones plan.` : p.ac ? `About ${p.ac} acres as traced.` : p.m ? `About ${(p.m / 1000).toFixed(1)} km.` : '', p.conflict].filter(Boolean).join(' ')), el('p', { className: 'hint', style: 'margin-top:8px' }, 'Traced from the zones plan of 7 October 2026, to about 10 to 20 m. Not a survey.')); });
-    tag(g, mid(f), code + ' ' + title.split(',')[0], 'zone', 30 + z, { short: code, color }); }); };
+    tag(g, mid(f), code + ' ' + (p.name.startsWith('Helipad') ? 'Helipad' : title.split(',')[0]), 'zone', 30 + z, { short: code, color }); }); };
 // Temporary works: one empty layer per department, ready for KML, coordinates or drawing. Their ids stay the same, so saved items stay attached.
 const WORKS = 'Temporary works by departments', DEPTS = [['fire', 'Fire and Disaster Management'], ['rtc', 'Road Transport Corporation'], ['cdpo', 'Child Development Project Office'], ['rws', 'Rural Water Supply'], ['pre', 'Panchayat Raj Engineering'],
   ['revenue', 'Revenue'], ['rb', 'Roads and Buildings'], ['endowments', 'Endowments'], ['irrigation', 'Irrigation'], ['medical', 'Medical and Health'], ['police', 'Police'],
