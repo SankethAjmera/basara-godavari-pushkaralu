@@ -10,7 +10,7 @@ const map = L.map('map', { zoomControl: false, zoomSnap: .25, maxZoom: 20, minZo
 L.control.zoom({ position: 'topright' }).addTo(map); L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 const AREA = [[18.8605, 77.9335], [18.8855, 77.9655]];
 map.fitBounds(AREA); map.setMaxBounds([[18.80, 77.86], [18.95, 78.03]]);
-[['base', 300], ['sat', 320], ['survey', 340], ['sec', 400], ['net', 405], ['rail', 410], ['nh', 415], ['marks', 610], ['sketch', 640]].forEach(([n, z]) => { map.createPane(n).style.zIndex = z; });
+[['base', 300], ['sat', 320], ['survey', 340], ['sec', 400], ['net', 405], ['rail', 410], ['nh', 415], ['secroad', 417], ['marks', 610], ['sketch', 640]].forEach(([n, z]) => { map.createPane(n).style.zIndex = z; });
 for (const p of ['base', 'sat', 'net']) map.getPane(p).style.pointerEvents = 'none';
 const G = {}; for (const k of ['water', 'buildings', 'roads', 'rail', 'places', 'net', 'netb', 'rail2', 'nh', 'marks', 'mine', 'sketch']) G[k] = L.layerGroup().addTo(map);
 const cv = L.canvas({ pane: 'base', padding: .3 });
@@ -133,11 +133,12 @@ const SECTORS = [['Basara Temple', [['1A', 'Main Temple'], ['1B', 'Temple outsid
   ['Road Network', [['3A', 'Ghat to Temple Road, with helipad'], ['3B', 'Other connecting roads'], ['3C', 'National Highway 161BB']]],
   ['Parking Areas', [['4A', 'VIP parking'], ['4B', 'Temple side parking'], ['4C', 'Railway station side parking'], ['4D', 'Buffer parking area']]]];
 let sectors = null; const secG = {};
-const drawSector = (z, code, title) => { const g = secG[code] ||= L.layerGroup().addTo(map), color = C.sectors[z]; g.clearLayers(); if (!sectors) return;
-  sectors.features.filter(f => f.properties.code === code).forEach(f => { const p = f.properties, road = f.geometry.type.includes('Line'), slim = code === '3C'; // 3C lies under the highway line, so it stays a thin edge
-    L.geoJSON(f, { pane: 'sec', interactive: false, style: { color: STYLE === 'vivid' ? '#ffffff' : C.casing, weight: road ? (slim ? 7.5 : 13) : 4.5, opacity: road ? .55 : .9, fill: false } }).addTo(g);
-    L.geoJSON(f, { pane: 'sec', style: road ? { color, weight: slim ? 7 : 10, opacity: .85 } : { color, weight: 2.5, fillColor: color, fillOpacity: .3 } }).addTo(g)
-      .on('click', e => { if (tool) return; L.DomEvent.stop(e); card(el('h3', {}, code + ' ' + title), el('p', { className: 'hint' }, [p.name !== title && p.name + '.', p.stated ? `${p.stated} in the zones plan.` : p.ac ? `About ${p.ac} acres as traced.` : p.m ? `About ${(p.m / 1000).toFixed(1)} km.` : '', p.conflict].filter(Boolean).join(' ')), el('p', { className: 'hint', style: 'margin-top:8px' }, 'Traced from the zones plan of 7 October 2026, to about 10 to 20 m. Not a survey.')); });
+const drawSector = (z, code, title) => { const g = secG[code] ||= L.layerGroup().addTo(map), color = code === '3C' ? C.nh : C.sectors[z]; g.clearLayers(); if (!sectors) return;
+  sectors.features.filter(f => f.properties.code === code).forEach(f => { const p = f.properties, road = f.geometry.type.includes('Line');
+    const pane = road ? 'secroad' : 'sec'; // zone roads: one thin line, the same width everywhere, on top of the town roads and the highway they follow
+    L.geoJSON(f, { pane, interactive: false, smoothFactor: .5, style: road ? { color, weight: 2.5, opacity: 1 } : { color: STYLE === 'vivid' ? '#ffffff' : C.casing, weight: 4.5, opacity: .9, fill: false } }).addTo(g);
+    L.geoJSON(f, { pane, style: road ? { color, weight: 16, opacity: 0 } : { color, weight: 2.5, fillColor: color, fillOpacity: .3 } }).addTo(g) // for a road, an unseen wider line that is easy to click
+      .on('click', e => { if (tool) return; L.DomEvent.stop(e); card(el('h3', {}, code + ' ' + title), el('p', { className: 'hint' }, [p.name !== title && p.name + '.', p.stated ? `${p.stated} in the zones plan.` : p.ac ? `About ${p.ac} acres as traced.` : p.m ? `About ${(p.m / 1000).toFixed(1)} km.` : '', p.conflict].filter(Boolean).join(' ')), el('p', { className: 'hint', style: 'margin-top:8px' }, road ? 'Route from the zones plan of 7 October 2026, drawn on the map\'s own road line. Not a survey.' : 'Traced from the zones plan of 7 October 2026, to about 10 to 20 m. Not a survey.')); });
     tag(g, mid(f), code + ' ' + (p.name.startsWith('Helipad') ? 'Helipad' : title.split(',')[0]), 'zone', 30 + z, { short: code, color }); }); };
 // Temporary works: one empty layer per department, ready for KML, coordinates or drawing. Their ids stay the same, so saved items stay attached.
 const WORKS = 'Temporary works by departments', DEPTS = [['fire', 'Fire and Disaster Management'], ['rtc', 'Road Transport Corporation'], ['cdpo', 'Child Development Project Office'], ['rws', 'Rural Water Supply'], ['pre', 'Panchayat Raj Engineering'],
