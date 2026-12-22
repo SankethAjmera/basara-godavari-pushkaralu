@@ -277,8 +277,10 @@ const go = (b, pad = 24, maxZoom = 20) => { $('card').hidden = true; if (b?.isVa
 const zone = z => { const b = L.latLngBounds([]); (sectors?.features || []).filter(f => f.properties.code[0] === z).forEach(f => b.extend(L.geoJSON(f).getBounds())); return b; };
 // Village view is also the way back to the whole area: zones, landmarks, the old village boundary and added items.
 $('vvillage').onclick = () => { ['oldedge', 'net', 'nh'].forEach(k => LEAF[k].on || LEAF[k].turn(true)); const b = everything(); if (survey) b.extend(L.latLngBounds(ll(survey.edge[0][0]))); go(b); };
-// a little wider than the zone itself, so the satellite image does not break up
-$('vtemple').onclick = () => go(zone('1').pad(.45), 24, 16);
+// Temple view: centred on the main temple, halfway between a tight fit of sector 1 and the wide fit that Ghat view uses.
+$('vtemple').onclick = () => { const b = zone('1'), pad = L.point(48, 80); if (!b.isValid()) return go(b); $('card').hidden = true;
+  const tight = map.getBoundsZoom(b, false, pad), wide = Math.min(16, map.getBoundsZoom(b.pad(.45), false, pad)); map.setView([MARKS[0][1], MARKS[0][2]], (tight + wide) / 2); };
+// a little wider than sector 2 itself, so the satellite image does not break up
 $('vghat').onclick = () => go(zone('2').pad(.45), 24, 16);
 // Folding the panel away only gives the map more room; every layer stays as it was.
 const side = open => { document.body.classList.toggle('slim', !open); $('hide').setAttribute('aria-expanded', open); $('unhide').setAttribute('aria-expanded', open); (open ? $('hide') : $('unhide')).focus({ preventScroll: true }); };
