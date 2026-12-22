@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Basara Godavari Pushkaralu Monitoring Dashboard, Nirmal District</title>
+<meta name="description" content="Map dashboard for Godavari Pushkaralu 2027 at Basara, Nirmal District, Telangana.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Telugu:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="leaflet.css?v=337bfca5ca">
+<style>
+:root{color-scheme:light;--ink:#1d282c;--soft:#5c696e;--line:#e4e8e9;--act:#3d4f57;--red:#b3261e}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.4 "Anek Telugu",system-ui,sans-serif;display:grid;grid-template-columns:272px minmax(0,1fr);overflow:hidden}
+aside{height:100%;overflow-y:auto;padding:22px 20px;display:flex;flex-direction:column;border-right:1px solid var(--line);background:#fff}
+h1{font-size:19px;line-height:1.2;margin:0;font-weight:600}
+.hint{font-size:14px;color:var(--soft);margin:0}.hint:empty{display:none}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}button:hover{border-color:#aab4b7}
+button.go{background:var(--act);border-color:var(--act);color:#fff;font-weight:600}button.bad{color:var(--red)}
+:focus-visible{outline:3px solid #7fc4d8;outline-offset:1px}
+input[type=text],input[type=color],textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid #ccd3d5;border-radius:8px;background:#fff;font-size:16px}input[type=color]{padding:4px}
+label.f{display:block;font-size:15px;font-weight:500;margin:12px 0}label.f>*{margin-top:4px}
+.head{display:flex;align-items:center}.head .row{flex:1}.fold{border:0;background:none;padding:0;width:28px;min-height:44px;margin-left:-10px;flex:none}.fold::before{content:"";display:block;width:7px;height:7px;margin:auto;border:solid var(--soft);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}.fold[aria-expanded=true]::before{transform:rotate(45deg)}
+.row{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}.row .n{flex:1;font-size:15px;line-height:1.25;padding:4px 0;overflow-wrap:anywhere}.row.main .n{font-weight:600;font-size:16px}
+.sw{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #4b506066}
+[role=switch]{appearance:none;width:34px;height:20px;border-radius:10px;background:#d3d9db;position:relative;flex:none;margin:0;cursor:pointer;transition:background .15s}
+[role=switch]::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+[role=switch]:checked{background:var(--act)}[role=switch]:checked::after{left:17px}
+.subs{padding-left:18px}section.main{padding-bottom:12px}section.sector .subs{padding-left:28px}.row.main .n{line-height:1.25}
+.op{display:flex;align-items:center;gap:8px;height:24px;margin-top:-6px}.item .op{padding-left:20px}
+.op input{appearance:none;flex:1;height:24px;margin:0;background:linear-gradient(var(--line),var(--line)) center/100% 2px no-repeat;cursor:pointer}
+.op input::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;border:1.5px solid var(--soft)}.op input::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:#fff;border:1.5px solid var(--soft)}
+.pc{width:34px;text-align:right;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.base{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;border-top:1px solid var(--line);padding:12px 0 4px;font-size:15px}.base .op{margin:0}
+.item{position:relative}.plus{position:absolute;right:38px;top:6px;width:28px;min-height:28px;border:0;background:none;padding:0;font-size:18px;line-height:1;color:var(--soft)}.plus:hover{color:var(--ink)}.item:has(>.plus) .n{padding-right:26px}
+.more{border:0;padding:0 0 0 20px;min-height:28px;margin-top:-6px;color:var(--soft);font-size:13px}.more:hover{color:var(--ink);text-decoration:underline}.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 8px}.acts button{padding:4px 2px;font-size:15px}
+#add{border:0;padding:0;text-align:left;color:var(--soft);font-size:15px}#add:hover{color:var(--ink)}.src{margin:auto 0 0;padding-top:20px;font-size:12px;line-height:1.35;color:var(--soft)}select{width:100%;min-height:44px;padding:8px;border:1px solid #ccd3d5;border-radius:8px;background:#fff;font:inherit;font-size:16px}.seg{display:flex;gap:8px;margin:10px 0}.seg button{flex:1}
+main{position:relative;height:100%}#map{position:absolute;inset:0;background:#fff;font:inherit;z-index:0}
+#views{position:absolute;right:54px;top:10px;z-index:3;display:flex;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}#views button{border:0;border-radius:0;min-height:36px;padding:4px 12px;font-size:14px;font-weight:600;white-space:nowrap}#views button+button{border-left:1px solid var(--line)}#views button:hover{background:#f1f4f5}#views button:focus-visible{outline-offset:-3px}
+#unhide{display:none;position:absolute;left:10px;top:10px;z-index:3;min-height:36px;padding:4px 12px;font-size:14px;font-weight:600;align-items:center;gap:8px}.slim #unhide{display:flex}.slim aside{display:none}body.slim{grid-template-columns:minmax(0,1fr)}
+header{display:flex;align-items:flex-start;gap:8px;margin-bottom:18px}h1 small{display:block;font-size:14px;font-weight:400;color:var(--soft);margin-top:4px}#hide{border:0;padding:0;width:36px;min-height:36px;margin:-6px -8px 0 auto;flex:none;color:var(--soft);display:grid;place-items:center}#hide:hover{color:var(--ink)}
+#card{position:absolute;right:16px;bottom:44px;z-index:3;width:min(320px,calc(100% - 32px));max-height:70%;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:0 2px 12px #0001}
+#card h3{margin:0 40px 2px 0;font-size:19px;line-height:1.2}#card .x{position:absolute;top:4px;right:4px;border:0;font-size:22px;line-height:1}
+#draw{position:absolute;left:50%;top:60px;transform:translateX(-50%);z-index:4;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:max-content;max-width:calc(100% - 24px);box-shadow:0 2px 12px #0001}
+#toast{position:absolute;left:50%;bottom:50px;transform:translateX(-50%);z-index:6;background:var(--ink);color:#fff;border-radius:8px;padding:10px 14px;font-size:15px;width:max-content;max-width:90%}
+[hidden]{display:none!important}
+.lab{background:none;border:0;box-shadow:none;padding:0}.lab::before{display:none}
+.tag{display:block;white-space:nowrap;font:600 13px/1.2 "Anek Telugu",sans-serif;color:var(--ink);background:#fff;border-radius:4px;padding:3px 7px;box-shadow:0 1px 3px #0005}
+.tag.plot{background:none;box-shadow:none;padding:0;font-size:12px;text-shadow:0 0 3px #fff,0 0 3px #fff}.sat .tag.plot{color:#ffe98a;text-shadow:0 0 2px #000,0 0 3px #000,0 0 4px #000}
+.tag.water{background:none;box-shadow:none;padding:0;font-size:13px;color:#0b4fa8;text-shadow:0 0 3px #fff,0 0 3px #fff}.sat .tag.water{color:#bfe9ff;text-shadow:0 0 2px #00224d,0 0 3px #00224d,0 0 5px #00224d}
+.tag.route{background:var(--c);color:#fff}.tag.zone{border-left:4px solid var(--c)}
+.tag.town,.tag.river{background:none;box-shadow:none;font-size:17px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}.tag.river{color:#0d6f96}
+.sat .tag.town,.sat .tag.river{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #000}
+.leaflet-bar,.leaflet-bar a{border-color:var(--line)!important;color:var(--ink)}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{order:2;height:auto;max-height:48vh;border:0;border-top:1px solid var(--line);padding:14px 16px}header{margin-bottom:6px}h1{font-size:17px}body.slim{grid-template-rows:minmax(0,1fr)}#hide svg{transform:rotate(-90deg)}#views{left:10px}#views button{flex:1 1 auto;padding:4px 2px;font-size:13px}#unhide{top:auto;bottom:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#gbox{padding:2px 0 10px;font-size:14px}#gbox summary{cursor:pointer;min-height:32px;color:var(--soft);display:flex;align-items:center;font-size:15px}#gbox summary:hover{color:var(--ink)}#gbox label{font-size:14px;font-weight:500;display:block}#gbox input{margin:4px 0 8px;font-size:14px}#gbox button{min-height:36px;font-size:14px;padding:4px 12px}#gmsg{font-size:13px;margin:6px 0 0;color:var(--soft)}#gmsg:empty{display:none}#gmsg.warn{color:var(--red)}
+#gcredit{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;pointer-events:none;padding:0 0 0 10px}.gm{color:#fff;font:500 17px/19px Roboto,Arial,sans-serif;text-shadow:0 0 2px #000,0 0 3px #000;margin-bottom:5px;white-space:nowrap}.gc{background:#ffffffd9;color:#222;font:11px/1.35 Roboto,Arial,sans-serif;padding:2px 6px;text-align:right}.gc:empty{display:none}
+.google .leaflet-bottom.leaflet-right{bottom:22px}@media(max-width:760px){.google .leaflet-bottom.leaflet-right{bottom:36px}.google.slim #unhide{bottom:44px}}
+</style></head><body>
+<aside id="side"><header><h1>Basara Godavari Pushkaralu Monitoring Dashboard<small>Nirmal District</small></h1><button type="button" id="hide" aria-controls="side" aria-expanded="true" aria-label="Hide the layers panel" title="Hide the layers panel"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 7 8l5 5M7 3 2 8l5 5"/></svg></button></header>
+<div id="groups"></div>
+<div class="base"><span>Satellite</span><div id="satop"></div></div>
+<details id="gbox"><summary>Google satellite</summary><form id="gform" autocomplete="off"><label>Google Maps key<input type="password" id="gkey" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true"></label><p class="hint" style="font-size:13px;margin-bottom:8px">Shows Google’s satellite picture. The key stays in this browser.</p><button class="go">Use this key</button></form><div id="gsaved" class="seg" hidden style="margin:4px 0"><button type="button" id="gretry">Try again</button><button type="button" id="gclear">Remove key</button></div><p id="gmsg" role="status"></p></details>
+<button type="button" id="add">+ Add layer</button>
+<form id="form" hidden><label class="f">Layer name<input type="text" id="lname" maxlength="80"></label><label class="f">Main layer<select id="lgroup"></select></label><label class="f" id="lnewf" hidden>Name of the new main layer<input type="text" id="lnew" maxlength="60"></label><label class="f">Colour<input type="color" id="lcol" value="#6fae3c"></label>
+<div class="seg"><button class="go">Create</button><button type="button" id="lcancel">Cancel</button></div>
+<label class="f">Or bring in a file<input type="file" id="file" accept=".kml,.kmz,.geojson,.json,.csv" style="width:100%;padding:10px 0"></label><p class="hint">KML, KMZ, GeoJSON, or CSV with latitude and longitude.</p></form>
+<p class="hint" id="dbmsg"></p>
+<p class="src">Sentinel-2, December 2026. Overture Maps, © OpenStreetMap contributors. Old Kasba Basar survey map.</p></aside>
+<main><div id="map" aria-label="Map of the Pushkaralu area at Basara"></div><button type="button" id="unhide" aria-controls="side" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>Layers</button>
+<div id="views" role="group" aria-label="Views"><button type="button" id="vvillage">Village view</button><button type="button" id="vtemple">Temple view</button><button type="button" id="vghat">Ghat view</button></div>
+<div id="draw" hidden><span id="dtxt"></span><button type="button" id="dundo">Undo</button><button type="button" id="dok" class="go">Finish</button><button type="button" id="dno">Cancel</button></div>
+<div id="card" hidden></div><div id="toast" role="status" hidden></div></main>
+<script src="leaflet.js?v=dc71f8a688"></script><script src="data.js?v=1ef6c9e325"></script><script src="app.js?v=a86fdc1350"></script>
+</body></html>
