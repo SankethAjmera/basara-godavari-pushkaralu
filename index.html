@@ -46,7 +46,6 @@ header{display:flex;align-items:flex-start;gap:8px;margin-bottom:18px}h1 small{d
 .tag{display:block;white-space:nowrap;font:600 13px/1.2 "Anek Telugu",sans-serif;color:var(--ink);background:#fff;border-radius:4px;padding:3px 7px;box-shadow:0 1px 3px #0005}
 .tag.plot{background:none;box-shadow:none;padding:0;font-size:12px;text-shadow:0 0 3px #fff,0 0 3px #fff}.sat .tag.plot{color:#ffe98a;text-shadow:0 0 2px #000,0 0 3px #000,0 0 4px #000}
 .tag.water{background:none;box-shadow:none;padding:0;font-size:13px;color:#0b4fa8;text-shadow:0 0 3px #fff,0 0 3px #fff}.sat .tag.water{color:#bfe9ff;text-shadow:0 0 2px #00224d,0 0 3px #00224d,0 0 5px #00224d}
-.tag.contour{background:none;box-shadow:none;padding:0;font-size:11px;font-weight:600;color:#7a3c12;text-shadow:0 0 3px #fff,0 0 3px #fff}.sat .tag.contour{color:#ffd6b0;text-shadow:0 0 2px #000,0 0 3px #000}
 .tag.route{background:var(--c);color:#fff}.tag.zone{border-left:4px solid var(--c)}
 .tag.town,.tag.river{background:none;box-shadow:none;font-size:17px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}.tag.river{color:#0d6f96}
 .sat .tag.town,.sat .tag.river{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #000}
@@ -88,10 +87,10 @@ header{display:flex;align-items:flex-start;gap:8px;margin-bottom:18px}h1 small{d
 <div class="seg"><button class="go">Create</button><button type="button" id="lcancel">Cancel</button></div>
 <label class="f">Or bring in a file<input type="file" id="file" accept=".kml,.kmz,.geojson,.json,.csv" style="width:100%;padding:10px 0"></label><p class="hint">KML, KMZ, GeoJSON, or CSV with latitude and longitude.</p></form>
 <p class="hint" id="dbmsg"></p>
-<p class="src">Sentinel-2, December 2026. Overture Maps, © OpenStreetMap contributors. Old Kasba Basar survey map. Contours from Copernicus DEM GLO-30, © DLR e.V. and © Airbus, provided under COPERNICUS by the European Union and ESA.</p></aside>
+<p class="src">Sentinel-2, December 2026. Overture Maps, © OpenStreetMap contributors. Old Kasba Basar survey map.</p></aside>
 <main><div id="map" aria-label="Map of the Pushkaralu area at Basara"></div><button type="button" id="unhide" aria-controls="side" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>Layers</button>
 <div id="views" role="group" aria-label="Views"><button type="button" id="vvillage">Village view</button><button type="button" id="vtemple">Temple view</button><button type="button" id="vghat">Ghat view</button></div>
 <div id="draw" hidden><span id="dtxt"></span><button type="button" id="dundo">Undo</button><button type="button" id="dok" class="go">Finish</button><button type="button" id="dno">Cancel</button></div>
 <div id="card" hidden></div><div id="toast" role="status" hidden></div></main>
-<script src="leaflet.js?v=dc71f8a688"></script><script src="data.js?v=559f1bcb1b"></script><script src="contours.js?v=6ebac12cc6"></script><script src="app.js?v=881beeadd6"></script>
+<script src="leaflet.js?v=dc71f8a688"></script><script src="data.js?v=559f1bcb1b"></script><script src="app.js?v=975c363ad3"></script>
 </body></html>

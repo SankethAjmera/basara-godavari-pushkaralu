@@ -13,9 +13,9 @@ const north = L.control({ position: 'topright' }); north.onAdd = () => { const d
   d.innerHTML = '<svg viewBox="0 0 24 40" width="24" height="40" aria-hidden="true"><text x="12" y="11" text-anchor="middle">N</text><path d="M12 14 4 38l8-5z" fill="#23303a"/><path d="M12 14l8 24-8-5z" fill="#fff" stroke="#23303a" stroke-width="1.2" stroke-linejoin="round"/></svg>'; return d; }; north.addTo(map);
 const AREA = [[18.8605, 77.9335], [18.8855, 77.9655]];
 map.fitBounds(AREA); map.setMaxBounds([[18.80, 77.86], [18.95, 78.03]]);
-[['base', 300], ['sat', 320], ['contour', 335], ['survey', 340], ['sec', 400], ['net', 405], ['rail', 410], ['nh', 415], ['secroad', 417], ['marks', 610], ['sketch', 640]].forEach(([n, z]) => { map.createPane(n).style.zIndex = z; });
-for (const p of ['base', 'sat', 'contour', 'net']) map.getPane(p).style.pointerEvents = 'none';
-const G = {}; for (const k of ['water', 'buildings', 'roads', 'rail', 'places', 'cont', 'net', 'netb', 'rail2', 'nh', 'marks', 'mine', 'sketch']) G[k] = L.layerGroup().addTo(map);
+[['base', 300], ['sat', 320], ['survey', 340], ['sec', 400], ['net', 405], ['rail', 410], ['nh', 415], ['secroad', 417], ['marks', 610], ['sketch', 640]].forEach(([n, z]) => { map.createPane(n).style.zIndex = z; });
+for (const p of ['base', 'sat', 'net']) map.getPane(p).style.pointerEvents = 'none';
+const G = {}; for (const k of ['water', 'buildings', 'roads', 'rail', 'places', 'net', 'netb', 'rail2', 'nh', 'marks', 'mine', 'sketch']) G[k] = L.layerGroup().addTo(map);
 const cv = L.canvas({ pane: 'base', padding: .3 });
 const say = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(say.t); say.t = setTimeout(() => $('toast').hidden = true, 4500); };
 const mid = f => { const b = L.geoJSON(f).getBounds(); if (f.geometry.type === 'Point') return b.getCenter();
@@ -96,11 +96,6 @@ const drawNet = () => { G.net.clearLayers(); drawNet.b = null; if (!base) return
   by.forEach((g, c) => L.polyline(g, { ...o, color: C.road, weight: [1, 1.6, 2.6, 3.4][c] }).addTo(G.net)); netBuildings(); };
 // Building outlines are no longer drawn over the map (taken off at Sanketh's request, 23 December 2026).
 const netBuildings = () => { G.netb.clearLayers(); drawNet.b = false; };
-// ---------- contour lines every 5 m, from the Copernicus 30 m elevation model; every 25 m is drawn thicker and named ----------
-let contours = null; const ccv = L.canvas({ pane: 'contour', padding: .3 }), CONT = '#d07a34';
-const drawContours = () => { G.cont.clearLayers(); if (!contours) return; const o = { renderer: ccv, interactive: false }, idx = lev => lev % 25 === 0;
-  [false, true].forEach(big => { const g = contours.lines.filter(([lev]) => idx(lev) === big).map(([, c]) => ll(c)); L.polyline(g, { ...o, color: '#2a1606', weight: big ? 3.6 : 2.4, opacity: .3 }).addTo(G.cont); L.polyline(g, { ...o, color: CONT, weight: big ? 2.2 : 1.4, opacity: 1 }).addTo(G.cont); });
-  contours.lines.filter(([lev, c]) => idx(lev) && c.length > 30).forEach(([lev, c]) => tag(G.cont, ll([c[c.length >> 1]])[0], lev + ' m', 'contour', 75)); };
 // ---------- old survey map: one sub-layer per kind of feature, named after the signs in the map's own key ----------
 const OLD = 'From the old Kasba Basar survey map (about 1925-26, with corrections up to the 1980s).', OFF = 'Lined up with roads, the railway, rivers and the tank. Usually within about 45 m in the south and 60 m in the north. Not proof of present boundaries or ownership.';
 const oldNote = (...t) => [...t, OLD, OFF].filter(Boolean).map(x => el('p', { className: 'hint', style: 'margin-top:8px' }, x));
@@ -157,7 +152,6 @@ const FIXED = Object.fromEntries(DEPTS.map(([k, name], i) => ['dept-' + k, { nam
 const GROUPS = [{ id: 'existing', name: 'Core geographical features', layers: [
 ['nh', 'National Highway 161BB', C.nh, true, () => line('nh', G.nh, 'National Highway 161BB', 'Line from Overture Maps road data, usually within about 10 m of the road. The number NH-161BB is from your zones plan; the Concept Plan writes it as NH161B.'), () => G.nh.clearLayers()],
 ['rail', 'Railway line', C.rail, true, () => line('rail', G.rail2, 'Railway line', 'Line from Overture Maps, usually within about 10 m of the track. It is a single centre line, not each track.'), () => G.rail2.clearLayers()],
-['contours', 'Contours every 5 m', CONT, false, () => drawContours(), () => G.cont.clearLayers()],
 ['net', 'Roads and boundaries', '#9aa2a6', true, () => drawNet(), () => { G.net.clearLayers(); G.netb.clearLayers(); drawNet.b = null; }],
 ['marks', 'Landmarks', C.mark, true, () => drawMarks(), () => G.marks.clearLayers()]] },
 { id: 'survey', name: 'Survey map layer', layers: [
@@ -426,7 +420,6 @@ new ResizeObserver(() => map.invalidateSize()).observe($('map'));
 fetch('data/routes.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { routes = d; ['nh', 'rail'].forEach(k => live2[k] && BUILT.find(l => l[0] === k)[4]()); }).catch(() => say('The highway and railway lines did not load. Reopen the page to try again.'));
 fetch('data/sectors.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { sectors = d; BUILT.forEach(l => /^\d/.test(l[0]) && live2[l[0]] && l[4]()); }).catch(() => say('The sectors did not load. Reopen the page to try again.'));
 fetch('data/survey.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { survey = d; BUILT.forEach(l => l[0].startsWith('old') && live2[l[0]] && l[4]()); }).catch(() => say('The survey map layer did not load. Reopen the page to try again.'));
-fetch('data/contours.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { contours = d; if (live2.contours) drawContours(); }).catch(() => say('The contour lines did not load. Reopen the page to try again.'));
 fetch('data/base.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(b => { base = b; drawBase(); if (live2.net) drawNet(); }).catch(() => say('The base map did not load. Reopen the page to try again.'));
 minePanel(); connect();
 // ---------- Google Maps: Map Tiles API, 2D tiles (satellite, hybrid, road map, terrain) ----------
@@ -462,7 +455,7 @@ const OWN = [...document.querySelector('.src').childNodes].map(n => n.cloneNode(
 // Google's terms do not allow its imagery with or near another base map, so the two are never shown together.
 function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on; lightBase = on && (g.type === 'roadmap' || g.type === 'terrain'); setO('sat', getO('sat'));
   if (on) { map.removeLayer(ownImage); map.getPane('base').style.display = 'none'; } else { if (g.layer) { map.removeLayer(g.layer); g.layer = null; } clearTimeout(g.renew); g.session = ''; ownImage.addTo(map); map.getPane('base').style.display = ''; }
-  document.querySelector('.src').replaceChildren(...(on ? ['Base map: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map, contours from Copernicus DEM GLO-30 (© DLR e.V. and © Airbus, provided under COPERNICUS by the European Union and ESA).'] : OWN)); box(); }
+  document.querySelector('.src').replaceChildren(...(on ? ['Base map: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map.'] : OWN)); box(); }
 function giveUp(w) { g.state = 'refused'; present(false); note(w, true); openSec('fview')(true); panelOpen(true); $('gpanel').scrollIntoView({ block: 'nearest' }); say('Google Maps is not working. ' + w.text); }
 // The button in the panel, under the satellite slider: opens the key box first, and is an on and off switch once Google has accepted a key.
 const NAMES = { none: 'Use Google Maps', wait: 'Connecting to Google…', on: 'Google Maps: on', off: 'Google Maps: off', refused: 'Google Maps: not working' };
