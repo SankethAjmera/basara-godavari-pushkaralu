@@ -423,12 +423,12 @@ fetch('data/survey.json').then(r => { if (!r.ok) throw 0; return r.json(); }).th
 fetch('data/base.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(b => { base = b; drawBase(); if (live2.net) drawNet(); }).catch(() => say('The base map did not load. Reopen the page to try again.'));
 minePanel(); connect();
 // ---------- Google Maps: Map Tiles API, 2D tiles (satellite, hybrid, road map, terrain) ----------
-// All three views are the same 2D Map Tiles product, so they share Google's free monthly allowance. Street View opens in Google Maps by link, which Google does not charge for.
+// Both views are the same 2D Map Tiles product, so they share Google's free monthly allowance. Street View opens in Google Maps by link, which Google does not charge for.
 // The key is typed in by the person, kept in this browser's storage only, and sent to nobody but Google.
 const GKEY = 'basara-google-key', HOST = 'https://tile.googleapis.com';
 const g = { key: '', session: '', layer: null, bad: 0, good: 0, renew: 0, ask: 0, state: 'none', type: 'satellite', sv: false };
 // The views, as in the Google Maps app.
-const VIEWS = { satellite: ['Satellite', { mapType: 'satellite' }], roadmap: ['Road map', { mapType: 'roadmap' }], terrain: ['Terrain', { mapType: 'terrain', layerTypes: ['layerRoadmap'] }] }; // Hybrid taken off: it looked the same as Road map
+const VIEWS = { satellite: ['Satellite', { mapType: 'satellite' }], roadmap: ['Road map', { mapType: 'roadmap' }] }; // Hybrid and Terrain taken off: around Basara they looked the same as Road map
 try { const t = localStorage.getItem('basara-google-view'); if (VIEWS[t]) g.type = t; localStorage.removeItem('basara-google-sv'); } catch {} // the Street View roads always start off
 try { g.key = localStorage.getItem(GKEY) || ''; } catch {}
 // Each refusal: what to change, and where in Google Cloud.
@@ -453,7 +453,7 @@ const note = (w, bad = false) => { const n = $('gmsg'); w = typeof w === 'string
 const OWN = [...document.querySelector('.src').childNodes].map(n => n.cloneNode(true));
 
 // Google's terms do not allow its imagery with or near another base map, so the two are never shown together.
-function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on; lightBase = on && (g.type === 'roadmap' || g.type === 'terrain'); setO('sat', getO('sat'));
+function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on; lightBase = on && g.type === 'roadmap'; setO('sat', getO('sat'));
   if (on) { map.removeLayer(ownImage); map.getPane('base').style.display = 'none'; } else { if (g.layer) { map.removeLayer(g.layer); g.layer = null; } clearTimeout(g.renew); g.session = ''; ownImage.addTo(map); map.getPane('base').style.display = ''; }
   document.querySelector('.src').replaceChildren(...(on ? ['Base map: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map.'] : OWN)); box(); }
 function giveUp(w) { g.state = 'refused'; present(false); note(w, true); openSec('fview')(true); panelOpen(true); $('gpanel').scrollIntoView({ block: 'nearest' }); say('Google Maps is not working. ' + w.text); }
