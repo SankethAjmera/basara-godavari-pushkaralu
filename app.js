@@ -50,7 +50,8 @@ let opac = {}; try { opac = JSON.parse(localStorage.getItem('basara-opacity')) |
 // Set LAYER_OPACITY to true to bring back a slider on every layer.
 const LAYER_OPACITY = false, faded = k => k === 'sat' || LAYER_OPACITY;
 const getO = k => faded(k) && Number.isFinite(opac[k]) ? opac[k] : 100;
-const setO = (k, v) => { map.getPane(k).style.opacity = v / 100; if (k === 'sat') document.body.classList.toggle('sat', v >= 45); };
+let lightBase = false; // a Google road map or terrain behind the layers: labels then keep their dark text
+const setO = (k, v) => { map.getPane(k).style.opacity = v / 100; if (k === 'sat') document.body.classList.toggle('sat', v >= 45 && !lightBase); };
 const slider = (k, name) => { if (!faded(k)) return null; const out = el('span', { className: 'pc' }, getO(k) + '%'); const i = el('input', { type: 'range', min: 0, max: 100, step: 5, value: getO(k), ariaLabel: name + ' opacity', oninput: () => { opac[k] = +i.value; out.textContent = i.value + '%'; setO(k, +i.value); try { localStorage.setItem('basara-opacity', JSON.stringify(opac)); } catch {} } }); setO(k, getO(k)); return el('div', { className: 'op', title: 'Opacity' }, i, out); };
 
 // ---------- one palette for every layer. STYLE can be 'vivid', 'pastel' or 'muted'. ----------
@@ -165,6 +166,7 @@ map.on('zoomend', netBuildings);
 
 // ---------- detail card ----------
 const card = (...k) => { $('card').replaceChildren(el('button', { className: 'x', type: 'button', ariaLabel: 'Close', onclick: () => $('card').hidden = true }, '×'), ...k); $('card').hidden = false; $('card').scrollTop = 0; };
+const svLink = c => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${(+c.lat).toFixed(6)}%2C${(+c.lng).toFixed(6)}`;
 const gmap = c => el('a', { href: `https://www.google.com/maps?q=${(+c.lat).toFixed(6)},${(+c.lng).toFixed(6)}`, target: '_blank', rel: 'noopener', style: 'color:var(--act);font-size:15px' }, 'Open this spot in Google Maps');
 
 // ---------- layers and saved data ----------
@@ -210,7 +212,7 @@ const reveal = id => { on.mine.add(id); const g = groupFor(id); g.show(); g.sync
 const RENAMED = { 'Existing features': 'Core geographical features' }; // items saved under an old main layer name follow the new one
 const groupFor = id => { const g = layers[id].group || 'Added layers'; return group(RENAMED[g] || g); };
 GROUPS.forEach(g => group(g.name, g.layers));
-$('satop').append(slider('sat', 'Satellite'));
+$('satop').append(slider('sat', 'Base map'));
 function minePanel() { const ids = Object.keys(layers).sort((a, b) => (layers[a].at || '') < (layers[b].at || '') ? -1 : 1), by = new Map([...panel.values()].map(g => [g, []]));
   for (const id of ids) { const l = layers[id], g = groupFor(id); if (!by.has(g)) by.set(g, []); let armed = 0;
     const del = el('button', { type: 'button', className: 'bad', onclick: () => { if (!armed) { armed = 1; del.textContent = 'Confirm'; setTimeout(() => { armed = 0; del.textContent = 'Delete'; }, 4000); } else dropLayer(id); } }, 'Delete');
@@ -228,7 +230,7 @@ async function connect() { db = window.claude?.use ? await window.claude.use('db
 
 // ---------- drawing ----------
 let tool = null; // {type, pts, done}
-const stop = () => { tool = null; G.sketch.clearLayers(); $('draw').hidden = true; map.doubleClickZoom.enable(); $('map').style.cursor = ''; };
+const stop = () => { tool?.end?.(); tool = null; G.sketch.clearLayers(); $('draw').hidden = true; map.doubleClickZoom.enable(); $('map').style.cursor = ''; };
 const start = (type, text, done, meas) => { stop(); tool = { type, pts: [], done, text, meas }; map.doubleClickZoom.disable(); $('map').style.cursor = 'crosshair'; $('draw').hidden = false; $('card').hidden = true; sketch(); };
 const areaOf = p => { const R = 6378137, r = Math.PI / 180, c = Math.cos(p[0].lat * r); let a = 0; p.forEach((q, i) => { const n = p[(i + 1) % p.length]; a += q.lng * n.lat - n.lng * q.lat; }); return Math.abs(a / 2) * (R * r) ** 2 * c; };
 const lenOf = p => p.slice(1).reduce((s, q, i) => s + p[i].distanceTo(q), 0);
@@ -236,16 +238,141 @@ function sketch() { G.sketch.clearLayers(); const { type, pts, text, meas } = to
   if (pts.length > 1) (type === 'Polygon' ? L.polygon(pts, { ...o, fillOpacity: .15 }) : L.polyline(pts, o)).addTo(G.sketch); pts.forEach(p => L.circleMarker(p, { ...o, radius: 5, fillColor: '#fff', fillOpacity: 1 }).addTo(G.sketch));
   let t = text; if (pts.length > 1 && type !== 'Point') { const l = lenOf(pts), a = pts.length > 2 ? areaOf(pts) : 0; t = l >= 1000 ? (l / 1000).toFixed(2) + ' km' : Math.round(l) + ' m'; if (a && (meas || type === 'Polygon')) t = (meas ? t + ' along, ' : '') + (a / 4046.86).toFixed(2) + ' ac enclosed'; }
   $('dtxt').textContent = t; $('dok').hidden = type === 'Point' || meas; $('dundo').hidden = type === 'Point'; $('dno').textContent = meas ? 'Close' : 'Cancel'; }
-map.on('click', e => { if (!tool) { $('card').hidden = true; return; } const last = tool.pts.at(-1); if (last && map.latLngToContainerPoint(last).distanceTo(e.containerPoint) < 4) return; tool.pts.push(e.latlng); if (tool.type === 'Point') { const d = tool.done; stop(); d([e.latlng]); } else sketch(); });
-map.on('dblclick', () => { if (tool && !tool.meas) $('dok').click(); });
-$('dundo').onclick = () => { tool.pts.pop(); sketch(); }; $('dno').onclick = stop;
-$('dok').onclick = () => { const { type, pts, done } = tool; if (pts.length < (type === 'Polygon' ? 3 : 2)) return say(type === 'Polygon' ? 'An area needs at least 3 points.' : 'A line needs at least 2 points.'); stop(); done(pts); };
+map.on('click', e => { if (!tool) { $('card').hidden = true; return; } if (tool.click) return tool.click(e); const last = tool.pts.at(-1); if (last && map.latLngToContainerPoint(last).distanceTo(e.containerPoint) < 4) return; tool.pts.push(e.latlng); if (tool.type === 'Point') { const d = tool.done; stop(); d([e.latlng]); } else sketch(); });
+map.on('dblclick', () => { if (tool?.ok) return tool.ok(); if (tool && !tool.meas) $('dok').click(); });
+map.on('mousemove', e => tool?.move?.(e));
+$('dundo').onclick = () => { if (tool?.undo) return tool.undo(); tool.pts.pop(); sketch(); }; $('dno').onclick = stop;
+$('dok').onclick = () => { if (tool?.ok) return tool.ok(); const { type, pts, done } = tool; if (pts.length < (type === 'Polygon' ? 3 : 2)) return say(type === 'Polygon' ? 'An area needs at least 3 points.' : 'A line needs at least 2 points.'); stop(); done(pts); };
 const r6 = n => Math.round(n * 1e6) / 1e6;
 function drawInto(id, type) { if (!layers[id]) return say('Create a layer first.'); reveal(id);
   start(type, { Point: 'Tap the map to place a point', LineString: 'Tap along the line, then Finish', Polygon: 'Tap the corners, then Finish' }[type], pts => { const c = pts.map(p => [r6(p.lng), r6(p.lat)]); const geometry = type === 'Point' ? { type, coordinates: c[0] } : type === 'LineString' ? { type, coordinates: c } : { type, coordinates: [[...c, c[0]]] };
     const n = el('input', { type: 'text', id: 'iname', maxLength: 120 }), t = el('textarea', { id: 'inote', rows: 2, maxLength: 1000 });
     L.geoJSON({ type: 'Feature', geometry, properties: {} }, { pane: 'sketch', style: { color: C.sketch }, pointToLayer: (_, q) => L.circleMarker(q, { pane: 'sketch', color: C.sketch }) }).addTo(G.sketch);
     card(el('h3', {}, 'New item on ' + layers[id].name), el('form', { onsubmit: async e => { e.preventDefault(); try { await store.set('features', nid(), { layer: id, name: n.value.trim(), note: t.value.trim(), geometry, at: new Date().toISOString() }); G.sketch.clearLayers(); $('card').hidden = true; minePanel(); say('Item saved.'); } catch (x) { fail(x); } } }, el('label', { className: 'f' }, 'Name', n), el('label', { className: 'f' }, 'Details', t), el('div', { className: 'seg' }, el('button', { className: 'go' }, 'Save item'), el('button', { type: 'button', onclick: () => { G.sketch.clearLayers(); $('card').hidden = true; } }, 'Discard')))); n.focus(); }); }
+
+// ---------- folding menus in the panel (Map view, Measure): closed at first, then as the person left them ----------
+const openSec = id => { const b = $(id), body = $(b.getAttribute('aria-controls')); return o => { b.setAttribute('aria-expanded', o); body.hidden = !o; try { localStorage.setItem('basara-open-' + id, o ? '1' : ''); } catch {} }; };
+for (const id of ['fview', 'fmeasure']) { const set = openSec(id); let o = false; try { o = !!localStorage.getItem('basara-open-' + id); } catch {} set(o); $(id).onclick = () => set($(id).getAttribute('aria-expanded') !== 'true'); }
+
+// ---------- measuring: true ground distances, areas and positions ----------
+// Everything is worked out on the WGS84 ellipsoid, the earth model GPS uses, not on the screen, so a figure is the same at every zoom.
+// Distances: Vincenty's formulae. Areas: an equal-area projection of the ellipsoid. Positions: latitude and longitude, and UTM.
+const RAD = Math.PI / 180, WA = 6378137, WF = 1 / 298.257223563, WB = WA * (1 - WF), WE2 = WF * (2 - WF);
+const geo = (p, q) => { // metres over the ground from p to q, and the bearing to set off on
+  const L0 = (q.lng - p.lng) * RAD, U1 = Math.atan((1 - WF) * Math.tan(p.lat * RAD)), U2 = Math.atan((1 - WF) * Math.tan(q.lat * RAD));
+  const sU1 = Math.sin(U1), cU1 = Math.cos(U1), sU2 = Math.sin(U2), cU2 = Math.cos(U2);
+  let l = L0, it = 0, lp, sS, cS, S, c2A, c2M;
+  do { const sl = Math.sin(l), cl = Math.cos(l); sS = Math.hypot(cU2 * sl, cU1 * sU2 - sU1 * cU2 * cl); if (!sS) return { m: 0, deg: 0 };
+    cS = sU1 * sU2 + cU1 * cU2 * cl; S = Math.atan2(sS, cS); const sA = cU1 * cU2 * sl / sS; c2A = 1 - sA * sA; c2M = c2A ? cS - 2 * sU1 * sU2 / c2A : 0;
+    const k = WF / 16 * c2A * (4 + WF * (4 - 3 * c2A)); lp = l; l = L0 + (1 - k) * WF * sA * (S + k * sS * (c2M + k * cS * (2 * c2M * c2M - 1))); } while (Math.abs(l - lp) > 1e-12 && ++it < 200);
+  const u2 = c2A * (WA * WA - WB * WB) / (WB * WB), A = 1 + u2 / 16384 * (4096 + u2 * (-768 + u2 * (320 - 175 * u2))), B = u2 / 1024 * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
+  const dS = B * sS * (c2M + B / 4 * (cS * (2 * c2M * c2M - 1) - B / 6 * c2M * (4 * sS * sS - 3) * (4 * c2M * c2M - 3)));
+  return { m: WB * A * (S - dS), deg: (Math.atan2(cU2 * Math.sin(l), cU1 * sU2 - sU1 * cU2 * Math.cos(l)) / RAD + 360) % 360 }; };
+// distance along the meridian from the equator, for the equal-area projection
+const arc = f => { const e4 = WE2 * WE2, e6 = e4 * WE2; return WA * (1 - WE2) * ((1 + 3 / 4 * WE2 + 45 / 64 * e4 + 175 / 256 * e6) * f - (3 / 8 * WE2 + 15 / 32 * e4 + 525 / 1024 * e6) * Math.sin(2 * f) + (15 / 256 * e4 + 105 / 1024 * e6) * Math.sin(4 * f) - 35 / 3072 * e6 * Math.sin(6 * f)); };
+// square metres inside a ring of points: each side is cut into pieces of about 20 m, then laid flat without changing any area
+const areaGeo = pts => { const o = pts[0], y0 = arc(o.lat * RAD), xy = [];
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.max(Math.abs(q.lat - p.lat), Math.abs(q.lng - p.lng)) / 2e-4));
+    for (let k = 0; k < n; k++) { const f = (p.lat + (q.lat - p.lat) * k / n) * RAD, g = (p.lng + (q.lng - p.lng) * k / n - o.lng) * RAD; xy.push([g * WA * Math.cos(f) / Math.sqrt(1 - WE2 * Math.sin(f) ** 2), arc(f) - y0]); } });
+  let s = 0; xy.forEach(([x, y], i) => { const [u, v] = xy[(i + 1) % xy.length]; s += x * v - u * y; }); return Math.abs(s) / 2; };
+// UTM grid reference (Krüger's series, good to a millimetre)
+const utm = p => { const zone = Math.floor((p.lng + 180) / 6) + 1, n = WF / (2 - WF), n2 = n * n, n3 = n2 * n, n4 = n3 * n, e = Math.sqrt(WE2);
+  const A = WA / (1 + n) * (1 + n2 / 4 + n4 / 64), al = [n / 2 - 2 / 3 * n2 + 5 / 16 * n3 + 41 / 180 * n4, 13 / 48 * n2 - 3 / 5 * n3 + 557 / 1440 * n4, 61 / 240 * n3 - 103 / 140 * n4, 49561 / 161280 * n4];
+  const f = p.lat * RAD, l = (p.lng - (zone * 6 - 183)) * RAD, t = Math.sinh(Math.atanh(Math.sin(f)) - e * Math.atanh(e * Math.sin(f)));
+  const xi = Math.atan2(t, Math.cos(l)), eta = Math.atanh(Math.sin(l) / Math.sqrt(1 + t * t)); let X = xi, Y = eta;
+  al.forEach((a, j) => { const k = 2 * j + 2; X += a * Math.sin(k * xi) * Math.cosh(k * eta); Y += a * Math.cos(k * xi) * Math.sinh(k * eta); });
+  return { zone: zone + (p.lat < 0 ? 'S' : 'N'), e: 500000 + .9996 * A * Y, n: (p.lat < 0 ? 1e7 : 0) + .9996 * A * X }; };
+
+const fx = (v, d) => v.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtLen = m => m >= 1000 ? fx(m / 1000, m >= 1e4 ? 2 : 3) + ' km' : fx(m, m < 100 ? 2 : 1) + ' m';
+const AC = 4046.8564224, GT = AC / 40; // 1 acre = 40 guntas
+const acGt = a => { let ac = Math.floor(a / AC), gt = Math.round((a - ac * AC) / GT * 100) / 100; if (gt >= 40) { ac++; gt -= 40; } return (ac ? fx(ac, 0) + (ac === 1 ? ' acre ' : ' acres ') : '') + fx(gt, 2) + (gt === 1 ? ' gunta' : ' guntas'); };
+const UNITS = { acgt: ['Acres and guntas', acGt], ac: ['Acres', a => fx(a / AC, a < 10 * AC ? 3 : 2) + ' acres'], ha: ['Hectares', a => fx(a / 1e4, a < 1e5 ? 3 : 2) + ' ha'], sqm: ['Square metres', a => fx(a, a < 1000 ? 1 : 0) + ' sq m'] };
+const fmtArea = a => UNITS[munit][1](a);
+const dms = (v, pos, neg) => { const t = Math.round(Math.abs(v) * 36e4) / 100, d = Math.floor(t / 3600), m = Math.floor(t / 60) % 60; return `${d}° ${String(m).padStart(2, '0')}′ ${(t % 60).toFixed(2).padStart(5, '0')}″ ${v < 0 ? neg : pos}`; };
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], bearing = d => `${Math.round(d) % 360}° ${COMPASS[Math.round(d / 45) % 8]}`;
+const latlng = p => `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
+
+const MKEY = 'basara-measure', MS = { line: 'Distance', area: 'Area and perimeter', point: 'Point', circle: 'Circle' };
+let munit = 'acgt'; try { const u = localStorage.getItem(MKEY + '-unit'); if (UNITS[u]) munit = u; } catch {}
+map.createPane('meas').style.zIndex = 645; const MG = L.layerGroup().addTo(map);
+let meas = [], mt = null; // finished measurements, and the one being drawn
+const r7 = n => Math.round(n * 1e9) / 1e9;
+const mSave = () => { try { localStorage.setItem(MKEY, JSON.stringify(meas.map(({ kind, n, pts }) => ({ kind, n, pts: pts.map(p => [r7(p.lat), r7(p.lng)]) })))); } catch {} };
+const facts = m => { const p = m.pts; if (m.kind === 'point') return { at: p[0] };
+  if (m.kind === 'circle') { const r = geo(p[0], p[1]).m; return { r, area: Math.PI * r * r, len: 2 * Math.PI * r, at: p[0] }; }
+  const segs = p.slice(1).map((q, i) => geo(p[i], q)), ring = m.kind === 'area' && p.length > 2; if (ring) segs.push(geo(p.at(-1), p[0]));
+  return { segs, len: segs.reduce((s, x) => s + x.m, 0), area: ring ? areaGeo(p) : 0 }; };
+const short = m => { const f = m.f; return m.kind === 'point' ? latlng(f.at) : m.kind === 'line' ? fmtLen(f.len) : m.kind === 'area' ? fmtArea(f.area) : 'Radius ' + fmtLen(f.r); };
+const mTag = (g, at, html, cls, onclick) => { const mk = L.marker(at, { pane: 'meas', keyboard: false, interactive: !!onclick, icon: L.divIcon({ className: 'mlab', iconSize: [0, 0], html: `<span class="mtag ${cls}">${html}</span>` }) }).addTo(g); if (onclick) mk.on('click', onclick); };
+const halo = (f, pts, o) => f(pts, { pane: 'meas', interactive: false, color: '#23303a', weight: 6, opacity: .55, fill: false, ...o });
+function mDraw(m) { m.g?.remove(); const g = m.g = L.layerGroup().addTo(MG), f = m.f = facts(m), col = C.sketch, o = { pane: 'meas' }, open = e => { if (tool) return; L.DomEvent.stop(e); mCard(m); };
+  const dot = (p, big) => L.circleMarker(p, { ...o, interactive: false, radius: big ? 6 : 4, color: big ? '#23303a' : col, weight: 2, fillColor: big ? col : '#fff', fillOpacity: 1 }).addTo(g);
+  if (m.kind === 'point') { L.circleMarker(f.at, { ...o, radius: 7, color: '#fff', weight: 2.5, fillColor: col, fillOpacity: 1 }).on('click', open).addTo(g); mTag(g, f.at, `Point ${m.n}<small>${latlng(f.at)}</small>`, '', open); return; }
+  if (m.kind === 'circle') { halo(L.circle, f.at, { radius: f.r, weight: 5 }).addTo(g); L.circle(f.at, { ...o, radius: f.r, color: col, weight: 2.5, fillColor: col, fillOpacity: .12 }).on('click', open).addTo(g);
+    L.polyline(m.pts, { ...o, interactive: false, color: col, weight: 2, dashArray: '6 5' }).addTo(g); dot(m.pts[0], 1); dot(m.pts[1]);
+    mTag(g, m.pts[0], `Radius ${fmtLen(f.r)}<small>${fmtArea(f.area)}</small>`, 'c', open); return; }
+  const shape = m.kind === 'area' ? L.polygon : L.polyline; halo(shape, m.pts).addTo(g); shape(m.pts, { ...o, color: col, weight: 3, fillColor: col, fillOpacity: .15 }).on('click', open).addTo(g); m.pts.forEach(p => dot(p));
+  if (f.segs.length > 1 && f.segs.length <= 24) f.segs.forEach((s, i) => { const a = m.pts[i], b = m.pts[(i + 1) % m.pts.length]; mTag(g, [(a.lat + b.lat) / 2, (a.lng + b.lng) / 2], fmtLen(s.m), 'seg c'); });
+  if (m.kind === 'line') mTag(g, m.pts.at(-1), fmtLen(f.len), '', open);
+  else mTag(g, L.latLngBounds(m.pts).getCenter(), `${fmtArea(f.area)}<small>Perimeter ${fmtLen(f.len)}</small>`, 'c', open); }
+// how far one screen pixel reaches on the ground at this zoom, in the middle of the map
+const pixel = () => { const c = map.getSize().divideBy(2); return geo(map.containerPointToLatLng(c), map.containerPointToLatLng(c.add([1, 0]))).m; };
+function mCard(m) { const f = m.f, rows = [], add = (k, v) => rows.push(el('tr', {}, el('td', {}, k), el('td', {}, v)));
+  let copy = null;
+  if (m.kind === 'point') { const u = utm(f.at); add('Latitude', Math.abs(f.at.lat).toFixed(6) + (f.at.lat < 0 ? '° S' : '° N')); add('Longitude', Math.abs(f.at.lng).toFixed(6) + (f.at.lng < 0 ? '° W' : '° E')); add('', dms(f.at.lat, 'N', 'S')); add('', dms(f.at.lng, 'E', 'W'));
+    add('UTM zone ' + u.zone, `${Math.round(u.e)} E, ${Math.round(u.n)} N`);
+    copy = el('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(latlng(f.at)); say('Copied ' + latlng(f.at)); } catch { say(latlng(f.at)); } } }, 'Copy coordinates'); }
+  else { if (f.area) { add('Area', fmtArea(f.area)); for (const k in UNITS) if (k !== munit) add('', UNITS[k][1](f.area)); }
+    if (m.kind === 'circle') { add('Radius', fmtLen(f.r)); add('Diameter', fmtLen(2 * f.r)); add('Circumference', fmtLen(f.len)); add('Centre', latlng(f.at)); }
+    else { add(m.kind === 'area' ? 'Perimeter' : 'Length', fmtLen(f.len)); if (f.len >= 1000) add('', fx(f.len, 1) + ' m'); add('', fx(f.len / .3048, 0) + ' ft');
+      const side = m.kind === 'area' ? 'Side ' : 'Part '; if (f.segs.length > 1) f.segs.slice(0, 12).forEach((s, i) => add(side + (i + 1), `${fmtLen(s.m)}, ${bearing(s.deg)}`)); else add('Bearing', bearing(f.segs[0].deg));
+      if (f.segs.length > 12) add('', `and ${f.segs.length - 12} more`); } }
+  let armed = 0; const del = el('button', { type: 'button', className: 'bad', onclick: () => { if (!armed) { armed = 1; del.textContent = 'Confirm'; return; } mDel(m); } }, 'Remove');
+  card(...[el('h3', {}, m.kind === 'point' ? 'Point ' + m.n : MS[m.kind]), el('table', { className: 'mt' }, ...rows),
+    el('p', { className: 'hint', style: 'margin-top:8px' }, `Measured on the ground (WGS84, the GPS earth model), so it does not change with zoom. It is as exact as the points you tapped: at this zoom one screen pixel is about ${fmtLen(pixel())}, and traced layers can be 10 to 20 m off.`),
+    m.kind === 'point' ? gmap(f.at) : null, m.kind === 'point' ? el('a', { href: svLink(f.at), target: '_blank', rel: 'noopener', style: 'display:block;margin-top:6px;color:var(--act);font-size:15px' }, 'Open Street View here') : null, el('div', { className: 'seg' }, ...[copy, del].filter(Boolean))].filter(Boolean)); }
+function mList() { $('mlist').replaceChildren(...meas.map(m => el('li', {}, el('button', { type: 'button', className: 'mgo', onclick: () => mFocus(m) }, el('span', { className: 'mk' }, m.kind === 'point' ? 'Point ' + m.n : MS[m.kind]), el('span', { className: 'mv' }, short(m))),
+  el('button', { type: 'button', className: 'mx', ariaLabel: 'Remove ' + MS[m.kind].toLowerCase() + ' ' + short(m), title: 'Remove', onclick: () => mDel(m) }, '×'))));
+  $('macts').hidden = !meas.length; $('mclear').textContent = 'Clear all'; mClearArmed = 0; }
+const mFocus = m => { const b = m.kind === 'circle' ? m.g.getLayers()[1].getBounds() : L.latLngBounds(m.pts); if (m.kind === 'point') map.setView(m.pts[0], Math.max(map.getZoom(), 17)); else map.fitBounds(b, { padding: [60, 60], maxZoom: 19 }); mCard(m); };
+const mAdd = (kind, pts) => { const m = { kind, pts: pts.map(p => L.latLng(p)), n: meas.reduce((a, x) => Math.max(a, x.n), 0) + 1 }; meas.push(m); mDraw(m); mSave(); mList(); mCard(m); return m; };
+const mDel = m => { m.g?.remove(); meas = meas.filter(x => x !== m); mSave(); mList(); $('card').hidden = true; };
+let mClearArmed = 0;
+// the tools: one tap places a point, Finish or a double tap ends a line or an area, the second tap of a circle is its edge
+const NEED = { line: 2, area: 3, circle: 2 };
+function mStart(kind) { const same = mt?.kind === kind; stop(); if (same) return; // pressing the lit tool again puts it away
+  mt = tool = { kind, pts: [], meas: true, click: mClick, move: e => mt.pts.length && mPaint(e.latlng), undo: mUndo, ok: mOk, end: () => { mt = null; $('dok').disabled = false; mButtons(); } };
+  map.doubleClickZoom.disable(); $('map').style.cursor = 'crosshair'; $('draw').hidden = false; $('card').hidden = true; mPaint(); mButtons(); }
+const mButtons = () => document.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', mt?.kind === b.dataset.m));
+function mClick(e) { const t = mt, near = (p, d) => p && map.latLngToContainerPoint(p).distanceTo(e.containerPoint) < d;
+  if (t.kind === 'point') { stop(); mAdd('point', [e.latlng]); return; } // one tap, one point, then the map works as usual again
+  if (near(t.pts.at(-1), 4)) return; if (t.kind === 'area' && t.pts.length > 2 && near(t.pts[0], 12)) return mOk(); // tapping the first corner closes the area
+  t.pts.push(e.latlng); if (t.kind === 'circle' && t.pts.length === 2) return mOk(); mPaint(); }
+function mOk() { const t = mt; if (!NEED[t.kind]) return stop(); if (t.pts.length < NEED[t.kind]) return say({ line: 'Tap at least two points to measure a distance.', area: 'An area needs at least three corners.', circle: 'Tap the centre, then a point on the edge.' }[t.kind]);
+  const { kind, pts } = t; stop(); mAdd(kind, pts); }
+function mUndo() { if (mt?.pts.length) { mt.pts.pop(); return mPaint(); } const m = meas.at(-1); if (!m) return say('Nothing to undo.'); mDel(m); say((m.kind === 'point' ? 'Point ' + m.n : MS[m.kind]) + ' removed.'); if (mt) mPaint(); }
+function mPaint(cur) { const t = mt; if (!t) return; G.sketch.clearLayers(); const col = C.sketch, o = { pane: 'meas', interactive: false }, p = t.pts, all = cur ? [...p, cur] : p;
+  if (t.kind === 'circle' && all.length > 1) { L.circle(all[0], { ...o, radius: geo(all[0], all[1]).m, color: col, weight: 2.5, fillColor: col, fillOpacity: .1 }).addTo(G.sketch); L.polyline(all, { ...o, color: col, weight: 2, dashArray: '6 5' }).addTo(G.sketch); }
+  if (t.kind === 'line' || t.kind === 'area') { if (p.length > 1) (t.kind === 'area' && p.length > 2 ? L.polygon : L.polyline)(p, { ...o, color: col, weight: 3, fillColor: col, fillOpacity: .12 }).addTo(G.sketch);
+    if (cur && p.length) L.polyline(t.kind === 'area' && p.length > 1 ? [p.at(-1), cur, p[0]] : [p.at(-1), cur], { ...o, color: col, weight: 2, dashArray: '6 6' }).addTo(G.sketch); }
+  p.forEach((q, i) => L.circleMarker(q, { ...o, radius: i || t.kind !== 'circle' ? 4.5 : 6, color: col, weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(G.sketch));
+  const n = all.length, f = n >= (NEED[t.kind] || 9) ? facts({ kind: t.kind, pts: all }) : null; let txt;
+  if (t.kind === 'point') txt = 'Tap the map to mark a point.';
+  else if (t.kind === 'line') txt = n < 2 ? (p.length ? 'Tap the next point.' : 'Tap where the distance starts.') : `Distance ${fmtLen(f.len)}${f.segs.length > 1 ? ` (last part ${fmtLen(f.segs.at(-1).m)})` : ''}`;
+  else if (t.kind === 'area') txt = n < 3 ? (p.length ? 'Tap the next corner.' : 'Tap the corners of the area.') : `${fmtArea(f.area)}, perimeter ${fmtLen(f.len)}`;
+  else txt = n < 2 ? 'Tap the centre of the circle.' : `Radius ${fmtLen(f.r)}, ${fmtArea(f.area)}`;
+  $('dtxt').textContent = txt; $('dok').hidden = !(t.kind === 'line' || t.kind === 'area'); $('dok').disabled = p.length < (NEED[t.kind] || 0);
+  $('dundo').hidden = !p.length; $('dno').textContent = 'Cancel'; }
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => mStart(b.dataset.m));
+$('mundo').onclick = mUndo;
+$('mclear').onclick = () => { if (!mClearArmed) { mClearArmed = 1; $('mclear').textContent = 'Confirm clear'; setTimeout(() => { if (mClearArmed) { mClearArmed = 0; $('mclear').textContent = 'Clear all'; } }, 8000); return; } meas.forEach(m => m.g?.remove()); meas = []; mSave(); mList(); $('card').hidden = true; if (mt) mPaint(); say('All measurements cleared.'); };
+$('munit').replaceChildren(...Object.entries(UNITS).map(([k, [n]]) => el('option', { value: k, selected: k === munit }, n)));
+$('munit').onchange = () => { munit = $('munit').value; try { localStorage.setItem(MKEY + '-unit', munit); } catch {} meas.forEach(mDraw); mList(); if (mt) mPaint(); $('card').hidden = true; };
+addEventListener('keydown', e => { if (!mt || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === 'Escape') stop(); else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') mOk(); else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); mUndo(); } });
+// measurements stay in this browser until cleared
+try { (JSON.parse(localStorage.getItem(MKEY)) || []).forEach(x => { if (!MS[x.kind] || !Array.isArray(x.pts) || x.pts.length < (NEED[x.kind] || 1)) return; const m = { kind: x.kind, n: +x.n || meas.length + 1, pts: x.pts.map(([a, o]) => L.latLng(a, o)) }; meas.push(m); mDraw(m); }); } catch {}
+mList();
 
 // ---------- import ----------
 const coords = t => (t || '').trim().split(/\s+/).map(s => s.split(',').slice(0, 2).map(Number)).filter(c => c.length === 2 && c.every(isFinite)).map(c => c.map(r6));
@@ -295,10 +422,14 @@ fetch('data/sectors.json').then(r => { if (!r.ok) throw 0; return r.json(); }).t
 fetch('data/survey.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { survey = d; BUILT.forEach(l => l[0].startsWith('old') && live2[l[0]] && l[4]()); }).catch(() => say('The survey map layer did not load. Reopen the page to try again.'));
 fetch('data/base.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(b => { base = b; drawBase(); if (live2.net) drawNet(); }).catch(() => say('The base map did not load. Reopen the page to try again.'));
 minePanel(); connect();
-// ---------- Google satellite: Map Tiles API, 2D satellite tiles ----------
+// ---------- Google Maps: Map Tiles API, 2D tiles (satellite, hybrid, road map, terrain) ----------
+// All four views are the same 2D Map Tiles product, so they share Google's free monthly allowance. Street View opens in Google Maps by link, which Google does not charge for.
 // The key is typed in by the person, kept in this browser's storage only, and sent to nobody but Google.
 const GKEY = 'basara-google-key', HOST = 'https://tile.googleapis.com';
-const g = { key: '', session: '', layer: null, bad: 0, good: 0, renew: 0, ask: 0, state: 'none' };
+const g = { key: '', session: '', layer: null, bad: 0, good: 0, renew: 0, ask: 0, state: 'none', type: 'satellite', sv: false };
+// The views, as in the Google Maps app. Hybrid is the satellite picture with Google's roads and place names on it.
+const VIEWS = { satellite: ['Satellite', { mapType: 'satellite' }], hybrid: ['Hybrid', { mapType: 'satellite', layerTypes: ['layerRoadmap'] }], roadmap: ['Road map', { mapType: 'roadmap' }], terrain: ['Terrain', { mapType: 'terrain', layerTypes: ['layerRoadmap'] }] };
+try { const t = localStorage.getItem('basara-google-view'); if (VIEWS[t]) g.type = t; g.sv = !!localStorage.getItem('basara-google-sv'); } catch {}
 try { g.key = localStorage.getItem(GKEY) || ''; } catch {}
 // Each refusal: what to change, and where in Google Cloud.
 const CLOUD = 'https://console.cloud.google.com/', AT = { api: CLOUD + 'apis/library/tile.googleapis.com', keys: CLOUD + 'apis/credentials', bill: CLOUD + 'billing', quota: CLOUD + 'google/maps-apis/quotas' };
@@ -322,24 +453,28 @@ const note = (w, bad = false) => { const n = $('gmsg'); w = typeof w === 'string
 const OWN = [...document.querySelector('.src').childNodes].map(n => n.cloneNode(true));
 
 // Google's terms do not allow its imagery with or near another base map, so the two are never shown together.
-function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on;
+function present(on) { document.body.classList.toggle('google', on); credit.hidden = !on; lightBase = on && (g.type === 'roadmap' || g.type === 'terrain'); setO('sat', getO('sat'));
   if (on) { map.removeLayer(ownImage); map.getPane('base').style.display = 'none'; } else { if (g.layer) { map.removeLayer(g.layer); g.layer = null; } clearTimeout(g.renew); g.session = ''; ownImage.addTo(map); map.getPane('base').style.display = ''; }
-  document.querySelector('.src').replaceChildren(...(on ? ['Satellite: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map.'] : OWN)); box(); }
-function giveUp(w) { g.state = 'refused'; present(false); note(w, true); panelOpen(true); $('gpanel').scrollIntoView({ block: 'nearest' }); say('Google satellite is not working. ' + w.text); }
+  document.querySelector('.src').replaceChildren(...(on ? ['Base map: Google Maps, under the ', link('https://maps.google.com/help/terms_maps/', 'Google Maps terms'), ' and ', link('https://policies.google.com/privacy', 'privacy policy'), '. Layers on top are our own and do not come from Google: Overture Maps, © OpenStreetMap contributors, old Kasba Basar survey map.'] : OWN)); box(); }
+function giveUp(w) { g.state = 'refused'; present(false); note(w, true); openSec('fview')(true); panelOpen(true); $('gpanel').scrollIntoView({ block: 'nearest' }); say('Google Maps is not working. ' + w.text); }
 // The button in the panel, under the satellite slider: opens the key box first, and is an on and off switch once Google has accepted a key.
-const NAMES = { none: 'Use Google satellite', wait: 'Connecting to Google…', on: 'Google satellite: on', off: 'Google satellite: off', refused: 'Google satellite: not working' };
+const NAMES = { none: 'Use Google Maps', wait: 'Connecting to Google…', on: 'Google Maps: on', off: 'Google Maps: off', refused: 'Google Maps: not working' };
 const panelOpen = open => { $('gpanel').hidden = !open; $('gkeybtn').setAttribute('aria-expanded', open); $('gbtn').setAttribute('aria-expanded', open); };
-function box() { const has = !!g.key; $('gtext').textContent = NAMES[g.state]; $('gbar').dataset.state = g.state; $('gbtn').setAttribute('aria-pressed', g.state === 'on'); $('gkeybtn').hidden = !has; $('gform').hidden = has; $('gsaved').hidden = !has; $('gretry').hidden = g.state !== 'refused'; }
+function box() { const has = !!g.key; $('gtext').textContent = NAMES[g.state]; $('gbar').dataset.state = g.state; $('gbtn').setAttribute('aria-pressed', g.state === 'on'); $('gkeybtn').hidden = !has; $('gform').hidden = has; $('gsaved').hidden = !has; $('gretry').hidden = g.state !== 'refused'; $('gviews').hidden = !has;
+  document.querySelectorAll('#gtypes button').forEach(b => b.setAttribute('aria-pressed', g.state === 'on' || g.state === 'wait' ? b.dataset.v === g.type : false)); $('gsv').checked = g.sv; }
 
-async function session() { const two = devicePixelRatio > 1; let r;
-  try { r = await fetch(HOST + '/v1/createSession?key=' + encodeURIComponent(g.key), { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapType: 'satellite', language: 'en-IN', region: 'IN', ...(two ? { scale: 'scaleFactor2x', highDpi: true } : {}) }) }); } catch { throw OFFLINE; }
+// the session asks for the chosen view, with the blue Street View roads on top if they are switched on
+const view = () => { const v = VIEWS[g.type][1], layers = [...(v.layerTypes || []), ...(g.sv ? ['layerStreetview'] : [])];
+  return { mapType: v.mapType, ...(layers.length ? { layerTypes: layers, overlay: false } : {}), language: 'en-IN', region: 'IN', ...(devicePixelRatio > 1 ? { scale: 'scaleFactor2x', highDpi: true } : {}) }; };
+async function session() { let r;
+  try { r = await fetch(HOST + '/v1/createSession?key=' + encodeURIComponent(g.key), { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(view()) }); } catch { throw OFFLINE; }
   if (!r.ok) throw await reason(r); const s = await r.json(); if (!s.session) throw { text: 'Google answered, but did not start. Try again in a minute.' }; return s; }
 
 async function startGoogle() { const turn = ++g.ask; if (!g.key) { g.state = 'none'; present(false); note(''); return; }
   g.state = 'wait'; note('Connecting to Google…'); box(); let s; try { s = await session(); } catch (e) { if (turn === g.ask) giveUp(e?.text ? e : OFFLINE); return; }
   if (turn !== g.ask) return; if (g.layer) map.removeLayer(g.layer); Object.assign(g, { session: s.session, bad: 0, good: 0 });
   g.layer = L.tileLayer(HOST + '/v1/2dtiles/{z}/{x}/{y}?session={session}&key={key}', { session: encodeURIComponent(s.session), key: encodeURIComponent(g.key), pane: 'sat', maxZoom: 20, maxNativeZoom: 20, keepBuffer: 1, updateWhenZooming: false });
-  g.layer.on('tileload', () => { if (turn === g.ask && !g.good++) { g.state = 'on'; box(); note('Google accepted the key. Its picture is now behind the map.'); panelOpen(false); say('Google satellite is on.'); } });
+  g.layer.on('tileload', () => { if (turn === g.ask && !g.good++) { g.state = 'on'; box(); note('Google accepted the key. Its picture is now behind the map.'); panelOpen(false); say('Google ' + VIEWS[g.type][0].toLowerCase() + ' is on.'); } });
   g.layer.on('tileerror', () => { g.bad++; if (turn === g.ask && !g.checking && g.bad >= 3) check(turn); });
   present(true); g.layer.addTo(map); rightsNow();
   const left = +s.expiry * 1000 - Date.now(); if (left > 0) g.renew = setTimeout(startGoogle, Math.min(left - 6e4, 2e9)); }
@@ -364,6 +499,11 @@ $('gbtn').onclick = () => { if (g.state === 'on' || g.state === 'wait') { g.ask+
 $('gkeybtn').onclick = () => panelOpen($('gpanel').hidden); $('gclose').onclick = () => { panelOpen(false); $('gbtn').focus(); };
 $('gpanel').addEventListener('keydown', e => { if (e.key === 'Escape') $('gclose').click(); });
 $('gclear').onclick = () => { try { localStorage.removeItem(GKEY); } catch {} g.key = ''; g.ask++; g.state = 'none'; present(false); note('The key has been removed from this browser.'); };
+// picking a view also switches Google on
+$('gtypes').replaceChildren(...Object.entries(VIEWS).map(([k, [n]]) => el('button', { type: 'button', onclick: () => { g.type = k; try { localStorage.setItem('basara-google-view', k); } catch {} remember(true); startGoogle(); } }, n)));
+document.querySelectorAll('#gtypes button').forEach((b, i) => b.dataset.v = Object.keys(VIEWS)[i]);
+$('gsv').onchange = () => { g.sv = $('gsv').checked; try { localStorage.setItem('basara-google-sv', g.sv ? '1' : ''); } catch {} if (g.state === 'on' || g.state === 'wait') startGoogle(); else box(); };
+$('gstreet').onclick = () => { const c = map.getCenter(); window.open(svLink(c), '_blank', 'noopener'); };
 $('gretry').onclick = startGoogle; addEventListener('online', () => { if (g.state === 'refused') startGoogle(); });
 let off = false; try { off = !!localStorage.getItem('basara-google-off'); } catch {}
 if (g.key && off) { g.state = 'off'; box(); } else startGoogle();
